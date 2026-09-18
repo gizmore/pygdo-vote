@@ -8,3 +8,4 @@ txt_vote_score = "Score: %.01f"
 # Vote #
 ########
 msg_vote_voted = "Your vote for %s has been registered. %d votes with %.01f Stars of %d"
+err_already_liked = "You already liked this."
