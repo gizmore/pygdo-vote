@@ -25,9 +25,16 @@ class GDT_VoteOutcome(GDT_Stars):
 
     def refresh(self):
         gdo = self.gdo_with_votes()
-        average = gdo.gdo_votes_table().select('AVG(vote_score)').where(f"vote_item={gdo.get_id()}").exec(False).fetch_val()
-        gdo.set_val(self.get_name(), str(round(float(average), 1)))
+        average = gdo.gdo_votes_table().active_votes(gdo.get_id(), 'AVG(vote_score)').for_update().exec(False).fetch_val()
+        gdo.set_val(self.get_name(), str(round(float(average or 0), 1)))
         return self
+
+    def get_value(self):
+        gdo = self.gdo_with_votes()
+        if gdo and not gdo._blank and gdo.gdo_votes_table().gdo_vote_window() > 0:
+            average = gdo.gdo_votes_table().active_votes(gdo.get_id(), 'AVG(vote_score)').exec(False).fetch_val()
+            return round(float(average or 0), 1)
+        return super().get_value()
 
     ##########
     # Render #

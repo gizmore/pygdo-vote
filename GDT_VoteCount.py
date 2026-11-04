@@ -29,12 +29,18 @@ class GDT_VoteCount(GDT_UInt):
 
     def refresh(self):
         gdo = self.gdo_with_votes()
-        count = gdo.gdo_votes_table().count_where(f"vote_item={gdo.get_id()}")
+        count = gdo.gdo_votes_table().active_votes(gdo.get_id(), 'COUNT(*)').for_update().exec(False).fetch_val()
         gdo.set_val(self.get_name(), str(count))
+
+    def get_value(self):
+        gdo = self.gdo_with_votes()
+        if gdo and not gdo._blank and gdo.gdo_votes_table().gdo_vote_window() > 0:
+            return int(gdo.gdo_votes_table().active_votes(gdo.get_id(), 'COUNT(*)').exec(False).fetch_val())
+        return super().get_value()
 
     ##########
     # Render #
     ##########
 
     def render_txt(self) -> str:
-        return t('txt_vote_count', (self.get_val()))
+        return t('txt_vote_count', (self.get_value()))
