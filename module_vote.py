@@ -11,6 +11,9 @@ class module_vote(GDO_Module):
         super().__init__()
         self._priority = 45
 
+    def gdo_dependencies(self) -> list[str]:
+        return ['form']
+
     def gdo_module_config(self) -> list[GDT]:
         return [
             GDT_Score('vote_min_score').initial('1'),

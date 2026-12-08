@@ -9,3 +9,6 @@ txt_vote_score = "Score: %.01f"
 ########
 msg_vote_voted = "Your vote for %s has been registered. %d votes with %.01f Stars of %d"
 err_already_liked = "You already liked this."
+err_vote_post = "Submit a vote using the vote buttons."
+vote_button_group = "Vote"
+vote_button_score = "Vote %d out of %d"

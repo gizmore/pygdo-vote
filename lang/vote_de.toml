@@ -1,0 +1,3 @@
+err_vote_post = "Stimme über die Abstimmungsbuttons ab."
+vote_button_group = "Abstimmen"
+vote_button_score = "%d von %d Punkten vergeben"
