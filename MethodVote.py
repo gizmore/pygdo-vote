@@ -1,8 +1,9 @@
 from gdo.base.Application import Application
 from gdo.base.GDO import GDO
 from gdo.base.GDT import GDT
-from gdo.base.IPC import IPC
+from gdo.base.GDT_RawResponse import GDT_RawResponse
 from gdo.base.Method import Method
+from gdo.base.Trans import t
 from gdo.core.GDT_Object import GDT_Object
 from gdo.date.Time import Time
 from gdo.form.GDT_CSRF import GDT_CSRF
@@ -28,22 +29,35 @@ class MethodVote(WithVotes, Method):
     def gdo_web_vote_return(self, obj: GDO | WithVotes) -> str | None:
         return None
 
+    @staticmethod
+    def wants_json() -> bool:
+        accept = Application.storage('environ', {}).get('HTTP_ACCEPT', '')
+        return Application.IS_HTTP and any(part.split(';', 1)[0].strip().lower() == 'application/json'
+                                           for part in accept.split(','))
+
+    def vote_error(self, ajax, status, key, *, rotate_token=False):
+        if ajax:
+            data = {'ok': False, 'message': t(key)}
+            if rotate_token:
+                data['csrf'] = GDT_CSRF().generate_token()
+            return GDT_RawResponse.json(data, status=status)
+        Application.status(status)
+        return self.err(key)
+
     async def gdo_execute(self):
+        ajax = self.wants_json()
         if Application.IS_HTTP:
             if Application.get_request_method() != 'POST':
-                Application.status('405 Method Not Allowed')
                 Application.header('Allow', 'POST')
-                return self.err('err_vote_post')
+                return self.vote_error(ajax, '405 Method Not Allowed', 'err_vote_post')
             if not (self._env_user.is_authenticated() and self._env_user.is_persisted()):
-                Application.status('403 Forbidden')
-                return self.err('err_permissions')
+                return self.vote_error(ajax, '403 Forbidden', 'err_permissions')
             token = self._raw_args.get_val('csrf')
             token = token[0] if isinstance(token, list) and len(token) == 1 else token
             if not isinstance(token, str) or not GDT_CSRF().validate(token):
-                Application.status('403 Forbidden')
-                return self.err('err_csrf')
+                return self.vote_error(ajax, '403 Forbidden', 'err_csrf')
         obj = self.get_vote_object()
-        destination = self.gdo_web_vote_return(obj) if Application.IS_HTTP else None
+        destination = self.gdo_web_vote_return(obj) if Application.IS_HTTP and not ajax else None
         klass = self.gdo_votes_table()
         # Serialize votes for the same item, including the first vote when no
         # existing vote row is available to lock.
@@ -57,6 +71,8 @@ class MethodVote(WithVotes, Method):
         now_ms = int(Time.get_time() * 1000)
         if previous and (cooldown <= 0 or
                          now_ms - round(Time.get_time(previous.gdo_val('vote_created')) * 1000) < cooldown * 1000):
+            if ajax:
+                return self.vote_error(True, '409 Conflict', 'err_already_liked', rotate_token=True)
             return self.redirect_err(destination, 'err_already_liked') if destination else self.err('err_already_liked')
         vote = klass.blank({
             'vote_item': obj.get_id(),
@@ -66,4 +82,8 @@ class MethodVote(WithVotes, Method):
         obj.recalculate_votes()
         await Application.EVENTS.publish('vote_casted', obj, vote)
         details = (obj.render_name(), obj.get_votes_total(), obj.get_votes_score(), klass.table().gdo_max_vote_score())
+        if ajax:
+            return GDT_RawResponse.json({'ok': True, 'message': t('msg_vote_voted', details),
+                                         'votes': details[1], 'score': details[2], 'maximum': details[3],
+                                         'csrf': GDT_CSRF().generate_token()})
         return self.redirect_msg(destination, 'msg_vote_voted', details) if destination else self.msg('msg_vote_voted', details)

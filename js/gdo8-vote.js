@@ -26,3 +26,55 @@ document.querySelectorAll('.gdt-stars').forEach(starbox => {
   // Init
   setStars(parseInt(input.value));
 });
+
+(() => {
+  let pending = false;
+
+  document.addEventListener('submit', async event => {
+    const form = event.target;
+    const button = event.submitter;
+    if (!form.matches('form.gdt-vote-buttons') || button?.name !== 'score') return;
+    const url = new URL(form.action, document.baseURI);
+    if (url.origin !== window.location.origin) return;
+    event.preventDefault();
+    if (pending) return; // Vote forms on the page share a one-use CSRF token.
+
+    const body = new URLSearchParams(new FormData(form));
+    body.set('score', button.value);
+    const csrf = body.get('csrf');
+    const feedback = form.querySelector('[data-vote-feedback]');
+    pending = true;
+    form.setAttribute('aria-busy', 'true');
+    button.disabled = true;
+    if (feedback) feedback.textContent = '';
+
+    try {
+      const response = await fetch(url, {
+        method: 'POST', credentials: 'same-origin', redirect: 'error',
+        headers: {'Accept': 'application/json'}, body,
+      });
+      if (!response.headers.get('Content-Type')?.toLowerCase().startsWith('application/json')) {
+        throw new Error('Expected a JSON vote response');
+      }
+      const result = await response.json();
+      if (typeof result.csrf === 'string' && result.csrf) {
+        for (const input of document.querySelectorAll('form.gdt-vote-buttons input[name="csrf"]')) {
+          if (input.value === csrf) input.value = result.csrf;
+        }
+      }
+      if (response.ok && result.ok) {
+        const outcome = form.closest('[data-vote-scope]')?.querySelector('[data-vote-outcome]');
+        if (outcome && Number.isFinite(result.score) && Number.isFinite(result.maximum)) {
+          outcome.textContent = `${result.score.toFixed(1)}/${result.maximum.toFixed(1)}`;
+        }
+      }
+      if (feedback) feedback.textContent = result.message || form.dataset.voteFailed;
+    } catch {
+      if (feedback) feedback.textContent = form.dataset.voteFailed;
+    } finally {
+      form.removeAttribute('aria-busy');
+      button.disabled = false;
+      pending = false;
+    }
+  });
+})();

@@ -1,3 +1,4 @@
 err_vote_post = "Stimme über die Abstimmungsbuttons ab."
 vote_button_group = "Abstimmen"
 vote_button_score = "%d von %d Punkten vergeben"
+vote_ajax_failed = "Die Stimme konnte nicht bestätigt werden. Lade die Seite neu, bevor du es erneut versuchst."
