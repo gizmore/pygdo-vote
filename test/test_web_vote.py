@@ -96,8 +96,34 @@ class WebVoteTest(unittest.IsolatedAsyncioTestCase):
         obj.recalculate_votes.assert_called_once()
         self.method.redirect_msg.assert_not_called()
 
-    async def test_ajax_duplicate_rotates_token_but_invalid_csrf_does_not(self):
-        _, table = self.fake_vote(previous=MagicMock())
+    async def test_ajax_revote_updates_the_existing_vote_and_rotates_token(self):
+        previous = MagicMock()
+        previous.save_vals.return_value = previous
+        obj, table = self.fake_vote(previous)
+        obj.get_votes_total.return_value = 1
+        obj.get_votes_score.return_value = 3.0
+        table.table.return_value.gdo_max_vote_score.return_value = 4
+        publish = AsyncMock()
+        with (patch.object(Application, 'storage', return_value={'HTTP_ACCEPT': 'application/json'}),
+              patch.object(Application, 'EVENTS', MagicMock(publish=publish), create=True),
+              patch('gdo.vote.MethodVote.Time.get_date', return_value='2026-12-08 12:00:00.000'),
+              patch('gdo.vote.MethodVote.t', return_value='Vote saved'),
+              patch('gdo.vote.MethodVote.GDT_CSRF.generate_token', return_value='next')):
+            result = await self.method.gdo_execute()
+        self.assertEqual('200 OK', result.status)
+        self.assertEqual({'ok': True, 'message': 'Vote saved', 'votes': 1, 'score': 3.0,
+                          'maximum': 4, 'csrf': 'next'}, json.loads(result.body))
+        previous.save_vals.assert_called_once_with({
+            'vote_score': '3', 'vote_reason': None, 'vote_created': '2026-12-08 12:00:00.000',
+        })
+        table.blank.assert_not_called()
+        obj.recalculate_votes.assert_called_once_with()
+        publish.assert_awaited_once_with('vote_casted', obj, previous)
+
+    async def test_ajax_denied_revote_rotates_token_but_invalid_csrf_does_not(self):
+        previous = MagicMock()
+        _, table = self.fake_vote(previous)
+        self.method.gdo_can_revote = MagicMock(return_value=False)
         with (patch.object(Application, 'storage', return_value={'HTTP_ACCEPT': 'application/json'}),
               patch('gdo.vote.MethodVote.t', side_effect=lambda key: key),
               patch('gdo.vote.MethodVote.GDT_CSRF.generate_token', return_value='next') as mint):
@@ -109,7 +135,25 @@ class WebVoteTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual('403 Forbidden', forbidden.status)
         self.assertEqual({'ok': False, 'message': 'err_csrf'}, json.loads(forbidden.body))
         mint.assert_called_once()
+        self.method.gdo_can_revote.assert_called_once_with(self.method._env_user)
+        previous.save_vals.assert_not_called()
         table.blank.assert_not_called()
+
+    async def test_recurring_vote_waits_for_cooldown_then_inserts_a_new_row(self):
+        previous = MagicMock()
+        obj, table = self.fake_vote(previous)
+        table.gdo_vote_cooldown.return_value = 60
+        self.method.gdo_web_vote_return = MagicMock(return_value=None)
+        now = 159.999
+        with (patch('gdo.vote.MethodVote.Time.get_time', side_effect=lambda *args: 100 if args else now),
+              patch.object(Application, 'EVENTS', MagicMock(publish=AsyncMock()), create=True)):
+            self.assertIs(await self.method.gdo_execute(), self.method.err.return_value)
+            table.blank.assert_not_called()
+            now = 160
+            await self.method.gdo_execute()
+        table.blank.assert_called_once_with({'vote_item': '7', 'vote_score': '3', 'vote_reason': None})
+        previous.save_vals.assert_not_called()
+        obj.recalculate_votes.assert_called_once_with()
 
     async def test_get_guest_and_invalid_token_never_resolve_the_vote_target(self):
         self.verb.return_value = 'GET'

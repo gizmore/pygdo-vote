@@ -17,22 +17,25 @@ system, using 1–4 in place of 4–7:
 
 The minimum and maximum vote scores can be configured.
 
-By default, a user may vote once on an item, as before. Modules may enable a
+By default, a user can change their vote; it still counts as one vote.
+Modules may enable a
 cooldown: after that duration, the same user can vote on the item again and the
 new vote contributes to the total. Modules may also enable a rolling window:
 only votes within that window count in the current result, so a ranking can
 change as older votes age out, even when no new votes are cast.
 
 The two options are independent: a module may use either, both, or neither.
-The default is one-vote, all-time behavior unless a consumer opts in.
+The default is one editable vote per user per item, counted all-time.
 Durations are in seconds. A vote is allowed exactly when its cooldown has
 elapsed; a vote exactly on the rolling-window boundary is still counted.
 
 ## Methods
 
-`MethodVote` is the reusable method for casting a score on an item. A vote
-before the cooldown expires is rejected; the next allowed time is derived from
-the latest successful vote.
+`MethodVote` is the reusable method for casting a score on an item.
+Override `gdo_can_revote(user: GDO_User)` to return false for users who must
+not vote again. With no cooldown, a revote replaces the score and reason and
+refreshes the vote's time. With a cooldown, an allowed revote adds a new vote
+only once the cooldown since the latest vote has elapsed.
 
 ## GDTs
 
@@ -48,8 +51,8 @@ must remain distinguishable for counting and windowing.
 
 ## Methods
 
-Add per-consumer controls for cooldown and rolling-window durations; zero or
-disabled preserves existing semantics. Check and record a recurring vote
+Cooldown and rolling-window durations are configurable per consumer.
+Check and record a recurring vote
 atomically, including concurrent requests from the same user. Before LTS,
 schema compatibility is not required; any actual migration of existing data
 must be separately reviewed for its target and consequences.

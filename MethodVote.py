@@ -4,6 +4,7 @@ from gdo.base.GDT import GDT
 from gdo.base.GDT_RawResponse import GDT_RawResponse
 from gdo.base.Method import Method
 from gdo.base.Trans import t
+from gdo.core.GDO_User import GDO_User
 from gdo.core.GDT_Object import GDT_Object
 from gdo.date.Time import Time
 from gdo.form.GDT_CSRF import GDT_CSRF
@@ -28,6 +29,9 @@ class MethodVote(WithVotes, Method):
 
     def gdo_web_vote_return(self, obj: GDO | WithVotes) -> str | None:
         return None
+
+    def gdo_can_revote(self, user: GDO_User) -> bool:
+        return True
 
     @staticmethod
     def wants_json() -> bool:
@@ -70,17 +74,17 @@ class MethodVote(WithVotes, Method):
                     .order('vote_created DESC, vote_id DESC').first().for_update()
                     .exec().fetch_object())
         cooldown = klass.gdo_vote_cooldown()
-        now_ms = int(Time.get_time() * 1000)
-        if previous and (cooldown <= 0 or
-                         now_ms - round(Time.get_time(previous.gdo_val('vote_created')) * 1000) < cooldown * 1000):
+        if previous and (not self.gdo_can_revote(self._env_user) or (
+                cooldown > 0 and int(Time.get_time() * 1000)
+                - round(Time.get_time(previous.gdo_val('vote_created')) * 1000) < cooldown * 1000)):
             if ajax:
                 return self.vote_error(True, '409 Conflict', 'err_already_liked', rotate_token=True)
             return self.redirect_err(destination, 'err_already_liked') if destination else self.err('err_already_liked')
-        vote = klass.blank({
-            'vote_item': obj.get_id(),
-            'vote_score': self.param_val('score'),
-            'vote_reason': self.param_val('reason'),
-        }).insert()
+        values = {'vote_score': self.param_val('score'), 'vote_reason': self.param_val('reason')}
+        if previous and cooldown <= 0:
+            vote = previous.save_vals(dict(values, vote_created=Time.get_date()))
+        else:
+            vote = klass.blank(dict(values, vote_item=obj.get_id())).insert()
         obj.recalculate_votes()
         await Application.EVENTS.publish('vote_casted', obj, vote)
         details = (obj.render_name(), obj.get_votes_total(), obj.get_votes_score(), klass.table().gdo_max_vote_score())

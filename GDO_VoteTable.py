@@ -27,7 +27,7 @@ class GDO_VoteTable(WithVotes, GDO):
         return False
 
     def gdo_vote_cooldown(self) -> int:
-        """Seconds before another vote; zero preserves one vote per user."""
+        """Seconds before adding another vote; zero lets users update their single vote."""
         return 0
 
     def gdo_vote_window(self) -> int:

@@ -7,6 +7,7 @@ from unittest.mock import patch
 import mysql.connector
 
 from gdo.vote.GDO_VoteTable import GDO_VoteTable
+from gdo.vote.MethodVote import MethodVote
 from gdo.quote.GDO_QuoteVote import GDO_QuoteVote
 from gdo.quote.test.test_quote import QuoteTestCase
 from gdotest.TestUtil import cli_gizmore, cli_plug
@@ -14,9 +15,10 @@ from gdo.base.Application import Application
 
 
 class VoteModesTest(unittest.TestCase):
-    def test_defaults_are_single_vote_and_all_time(self):
+    def test_defaults_are_editable_single_vote_and_all_time(self):
         self.assertEqual(0, GDO_VoteTable.gdo_vote_cooldown(None))
         self.assertEqual(0, GDO_VoteTable.gdo_vote_window(None))
+        self.assertTrue(MethodVote.gdo_can_revote(None, None))
 
 
 class RecurrentVoteTest(QuoteTestCase):
@@ -72,18 +74,18 @@ class RecurrentVoteTest(QuoteTestCase):
             first_result.result(timeout=10)
             second_result.result(timeout=10)
 
-    async def test_defaults_reject_second_vote_even_after_time(self):
+    async def test_defaults_replace_the_score_without_adding_a_vote(self):
         user = cli_gizmore()
         cli_plug(user, '$qtadd A one-time vote')
         self.assertIn('registered', cli_plug(user, '$qtup --score=3 1'))
         Application.TIME += 86400
-        self.assertIn('already liked', cli_plug(user, '$qtup --score=4 1'))
+        self.assertIn('registered', cli_plug(user, '$qtup --score=4 1'))
         from gdo.quote.GDO_Quote import GDO_Quote
         quote = GDO_Quote.table().get_by_id('1')
         self.assertEqual(1, quote.get_votes_total())
-        self.assertEqual(3, quote.get_votes_score())
+        self.assertEqual(4, quote.get_votes_score())
 
-    async def test_rolling_without_recurrent_still_rejects_new_vote(self):
+    async def test_rolling_without_recurrent_counts_an_updated_vote_again(self):
         user = cli_gizmore()
         with patch.object(GDO_QuoteVote, 'gdo_vote_window', return_value=60):
             cli_plug(user, '$qtadd A rolling vote')
@@ -92,7 +94,10 @@ class RecurrentVoteTest(QuoteTestCase):
             from gdo.quote.GDO_Quote import GDO_Quote
             quote = GDO_Quote.table().get_by_id('1')
             self.assertEqual(0, quote.get_votes_total())
-            self.assertIn('already liked', cli_plug(user, '$qtup --score=4 1'))
+            self.assertIn('registered', cli_plug(user, '$qtup --score=4 1'))
+            quote = GDO_Quote.table().get_by_id('1')
+            self.assertEqual(1, quote.get_votes_total())
+            self.assertEqual(4, quote.get_votes_score())
 
     async def test_recurrent_without_rolling_counts_all_votes(self):
         user = cli_gizmore()
