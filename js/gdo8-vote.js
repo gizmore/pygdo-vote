@@ -63,10 +63,13 @@ document.querySelectorAll('.gdt-stars').forEach(starbox => {
         }
       }
       if (response.ok && result.ok) {
-        const outcome = form.closest('[data-vote-scope]')?.querySelector('[data-vote-outcome]');
+        const scope = form.closest('[data-vote-scope]');
+        const outcome = scope?.querySelector('[data-vote-outcome]');
+        const count = scope?.querySelector('[data-vote-count]');
         if (outcome && Number.isFinite(result.score) && Number.isFinite(result.maximum)) {
           outcome.textContent = `${result.score.toFixed(1)}/${result.maximum.toFixed(1)}`;
         }
+        if (count && Number.isInteger(result.votes)) count.textContent = String(result.votes);
       }
       if (feedback) feedback.textContent = result.message || form.dataset.voteFailed;
     } catch {

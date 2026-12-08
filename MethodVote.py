@@ -31,9 +31,11 @@ class MethodVote(WithVotes, Method):
 
     @staticmethod
     def wants_json() -> bool:
-        accept = Application.storage('environ', {}).get('HTTP_ACCEPT', '')
-        return Application.IS_HTTP and any(part.split(';', 1)[0].strip().lower() == 'application/json'
-                                           for part in accept.split(','))
+        if not Application.IS_HTTP:
+            return False
+        env = Application.storage('environ', {})
+        accept = env.get('HTTP_ACCEPT') or env.get('headers', {}).get('accept', '')
+        return any(part.split(';', 1)[0].strip().lower() == 'application/json' for part in accept.split(','))
 
     def vote_error(self, ajax, status, key, *, rotate_token=False):
         if ajax:

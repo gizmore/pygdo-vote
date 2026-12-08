@@ -9,6 +9,12 @@ from gdo.vote.MethodVote import MethodVote
 
 
 class VoteButtonsTest(unittest.TestCase):
+    def test_vote_json_negotiation_works_with_wsgi_and_asgi_headers(self):
+        with patch.object(Application, 'IS_HTTP', True):
+            for env in ({'HTTP_ACCEPT': 'application/json'}, {'headers': {'accept': 'text/html, application/json'}}):
+                with patch.object(Application, 'storage', return_value=env):
+                    self.assertTrue(MethodVote.wants_json())
+
     def test_buttons_share_one_page_token_and_use_configured_scores(self):
         item = MagicMock()
         item.get_id.return_value = 7
