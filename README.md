@@ -15,6 +15,12 @@ system, using 1–4 in place of 4–7:
 | 3 | 6 | Quite good |
 | 4 | 7 | Very good |
 
+Why four scores? First decide whether you liked it, then how strongly.
+The middle pair still expresses a preference: **2** leans negative and
+**3** leans positive. If you have no opinion, skip the vote. An average
+of **2.5** is possible (for example, one 2 and one 3), but nobody can
+cast a neutral vote.
+
 The minimum and maximum vote scores can be configured.
 
 By default, a user can change their vote; it still counts as one vote.
